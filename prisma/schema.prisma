@@ -1,0 +1,290 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SALON_OWNER
+  CUSTOMER
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum SalonStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  role          Role      @default(CUSTOMER)
+  phone         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts          Account[]
+  sessions          Session[]
+  salonOwnerProfile SalonOwnerProfile?
+  customerProfile   CustomerProfile?
+  reviews           Review[]
+  favorites         Favorite[]
+  appointments      Appointment[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SalonOwnerProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  salons    Salon[]
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id])
+}
+
+model CustomerProfile {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  birthDate DateTime?
+  gender    String?
+  createdAt DateTime  @default(now())
+  user User @relation(fields: [userId], references: [id])
+}
+
+model Salon {
+  id              String      @id @default(cuid())
+  slug            String      @unique
+  name            String
+  status          SalonStatus @default(DRAFT)
+  isVerified      Boolean     @default(false)
+  isFeatured      Boolean     @default(false)
+  ownerId         String?
+  city            String
+  district        String
+  address         String
+  phone           String
+  email           String?
+  website         String?
+  about           String?
+  coverImage      String?
+  galleryImages   String[]
+  seoTitle        String?
+  seoDescription  String?
+  avgRating       Float       @default(0)
+  reviewCount     Int         @default(0)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  owner             SalonOwnerProfile?  @relation(fields: [ownerId], references: [id])
+  serviceCategories ServiceCategory[]
+  services          Service[]
+  staff             Staff[]
+  salonHours        SalonHour[]
+  blockedTimes      BlockedTime[]
+  salonClosures     SalonClosure[]
+  appointments      Appointment[]
+  reviews           Review[]
+  favorites         Favorite[]
+}
+
+model ServiceCategory {
+  id        String    @id @default(cuid())
+  salonId   String
+  name      String
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  salon    Salon     @relation(fields: [salonId], references: [id])
+  services Service[]
+}
+
+model Service {
+  id            String   @id @default(cuid())
+  salonId       String
+  categoryId    String?
+  name          String
+  description   String?
+  price         Float
+  duration      Int
+  prepBuffer    Int      @default(0)
+  cleanupBuffer Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  salon               Salon               @relation(fields: [salonId], references: [id])
+  category            ServiceCategory?    @relation(fields: [categoryId], references: [id])
+  staffServices       StaffService[]
+  appointmentServices AppointmentService[]
+}
+
+model Staff {
+  id        String   @id @default(cuid())
+  salonId   String
+  name      String
+  title     String?
+  bio       String?
+  photo     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  salon         Salon          @relation(fields: [salonId], references: [id])
+  staffServices StaffService[]
+  staffHours    StaffHour[]
+  appointments  Appointment[]
+}
+
+model StaffService {
+  staffId   String
+  serviceId String
+  staff   Staff   @relation(fields: [staffId], references: [id])
+  service Service @relation(fields: [serviceId], references: [id])
+  @@id([staffId, serviceId])
+}
+
+model SalonHour {
+  id        String  @id @default(cuid())
+  salonId   String
+  dayOfWeek Int
+  isOpen    Boolean @default(true)
+  openTime  String
+  closeTime String
+  salon Salon @relation(fields: [salonId], references: [id])
+}
+
+model StaffHour {
+  id          String  @id @default(cuid())
+  staffId     String
+  dayOfWeek   Int
+  isAvailable Boolean @default(true)
+  startTime   String
+  endTime     String
+  staff Staff @relation(fields: [staffId], references: [id])
+}
+
+model BlockedTime {
+  id        String   @id @default(cuid())
+  salonId   String
+  staffId   String?
+  startTime DateTime
+  endTime   DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+  salon Salon @relation(fields: [salonId], references: [id])
+}
+
+model SalonClosure {
+  id        String   @id @default(cuid())
+  salonId   String
+  date      DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+  salon Salon @relation(fields: [salonId], references: [id])
+}
+
+model Appointment {
+  id            String            @id @default(cuid())
+  salonId       String
+  userId        String?
+  staffId       String?
+  status        AppointmentStatus @default(PENDING)
+  startTime     DateTime
+  endTime       DateTime
+  totalPrice    Float
+  totalDuration Int
+  notes         String?
+  guestName     String?
+  guestEmail    String?
+  guestPhone    String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  salon    Salon                @relation(fields: [salonId], references: [id])
+  user     User?                @relation(fields: [userId], references: [id])
+  staff    Staff?               @relation(fields: [staffId], references: [id])
+  services AppointmentService[]
+  review   Review?
+}
+
+model AppointmentService {
+  id            String @id @default(cuid())
+  appointmentId String
+  serviceId     String
+  price         Float
+  duration      Int
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+  service     Service     @relation(fields: [serviceId], references: [id])
+}
+
+model Review {
+  id            String   @id @default(cuid())
+  salonId       String
+  userId        String
+  appointmentId String   @unique
+  rating        Int
+  comment       String?
+  ownerReply    String?
+  isPublished   Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  salon       Salon       @relation(fields: [salonId], references: [id])
+  user        User        @relation(fields: [userId], references: [id])
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+}
+
+model Favorite {
+  userId    String
+  salonId   String
+  createdAt DateTime @default(now())
+  user  User  @relation(fields: [userId], references: [id])
+  salon Salon @relation(fields: [salonId], references: [id])
+  @@id([userId, salonId])
+}
+
+model HomepageSection {
+  id        String   @id @default(cuid())
+  type      String
+  title     String?
+  content   String?
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+}
